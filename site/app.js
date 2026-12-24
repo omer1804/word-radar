@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), safe = u => /^https:\/\//.test(u || '') ? esc(u) : '#';
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem('wr4-' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('wr4-' + k, JSON.stringify(v)) } catch { } } };
-const still = matchMedia('(prefers-reduced-motion:reduce)').matches, H = 3600, DAY = 86400, KINDS = ['now', 'move', 'down'], HOME = 'https://omer1804.github.io/word-radar/', LIVE = document.documentElement.dataset.live;
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches, H = 3600, DAY = 86400, KINDS = ['now', 'move', 'down'], HOME = 'https://omer1804.github.io/word-radar/', LIVE = document.documentElement.dataset.live, V = document.documentElement.dataset.v ? '?v=' + document.documentElement.dataset.v : '';
 const LANGS = { en: 'English', he: 'עברית', ar: 'العربية', es: 'Español', pt: 'Português', fr: 'Français' }, FONT = { he: 'Heebo', ar: 'Noto+Sans+Arabic' };
 let D, C, S = [], by = {}, T = 0, sel = null, ctry = null, cat = 'all', page = 'map', playing = false, speed = 1, stop = 0, utc = ls.get('utc', !LIVE), view = ls.get('view', 'flat'), wc = ls.get('wc', []), wt = ls.get('wt', []), all = false, sig = '', L = { u: {} }, lang = 'en', replay, fresh = null, hot = null, words1 = ls.get('hot', true);
 /* ---------- language ---------- */
@@ -129,7 +129,7 @@ function words() {
   $('#tests').innerHTML = TEST.map(r => `<tr><td>${esc(t(r[0]))}<br><span class="sm" style="font-weight:400">${esc(fmt({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(r[1])))}</span></td><td>${r[2]}</td><td>${r[3]}</td><td>${esc(new Intl.ListFormat(loc()).format(r[4].map(nm)))}</td></tr>`).join('')
 }
 async function speak(l) {
-  if (!LANGS[l]) l = 'en'; try { const r = await fetch(`lang/${l}.json`); if (!r.ok) throw 0; L = await r.json(); lang = l } catch { if (l !== 'en' && !L.u.map) return speak('en'); return }
+  if (!LANGS[l]) l = 'en'; try { const r = await fetch(`lang/${l}.json${V}`); if (!r.ok) throw 0; L = await r.json(); lang = l } catch { if (l !== 'en' && !L.u.map) return speak('en'); return }
   if (FONT[l] && !$('#f-' + l)) document.head.insertAdjacentHTML('beforeend', `<link id="f-${l}" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${FONT[l]}:wght@400;600;700;800&display=swap">`);
   $('#lang').value = lang; if (D) { words(); paint() }
 }
@@ -154,12 +154,13 @@ document.addEventListener('click', e => {
 });
 const zone = () => { $('#tz').textContent = t(utc ? 'utc' : 'mine') };
 $('#sl').addEventListener('input', e => setT(D.start + (D.end - D.start) * e.target.value / 1000)); $('#lang').addEventListener('change', e => { ls.set('lang', e.target.value); speak(e.target.value) }); $('#ctry').addEventListener('change', e => e.target.value ? country(e.target.value) : pick(null)); addEventListener('keydown', e => { if (e.key === 'Escape' && (sel || ctry) && page === 'map') pick(null) });
-const get = async u => { const r = await fetch(u + '?t=' + Math.floor(Date.now() / 6e4), { cache: 'no-store' }); if (!r.ok) throw r.status; return r.json() }, pull = async () => { const [n, h] = await Promise.all([get(LIVE), get(LIVE.replace('live.json', 'now.json')).catch(() => null)]); if (!n.signals) throw 0; if (h?.c) hot = h; return n };
+/* the same files sit under ten folders: one per minute, so that the host's five-minute cache never serves an old copy */
+const get = async u => { const r = await fetch(u.replace('{m}', Math.floor(Date.now() / 6e4) % 10), { cache: 'no-store' }); if (!r.ok) throw r.status; return r.json() }, pull = async () => { const n = await get(LIVE); if (!n.signals) throw 0; if (n.end !== hot?.end) await get(LIVE.replace('live.json', 'now.json')).then(h => { if (h.c) hot = h }).catch(() => { }); return n };
 (async () => {
   const J = u => fetch(u).then(r => { if (!r.ok) throw r.status; return r.json() });
   $('#lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}">${v}</option>`).join('');
   const want = new URLSearchParams(location.search).get('lang') || ls.get('lang', null) || (navigator.languages || []).map(l => l.slice(0, 2).replace('iw', 'he')).find(l => LANGS[l]) || 'en';
-  try { [replay, topo] = await Promise.all([J('data/replay.json'), J('data/world.json'), speak(want)]) } catch { $('#sum').textContent = t('fail') === 'fail' ? 'The map data did not load. Reload the page to try again.' : t('fail'); return }
+  try { [replay, topo] = await Promise.all([J('data/replay.json' + V), J('data/world.json'), speak(want)]) } catch { $('#sum').textContent = t('fail') === 'fail' ? 'The map data did not load. Reload the page to try again.' : t('fail'); return }
   D = replay; if (LIVE) try { fresh = await pull(); D = { ...replay, ...fresh } } catch { }
   C = D.c; take(); T = D.end;
   const o = topo.objects.countries, ids = new Set(Object.values(C).map(c => c[3])); land = topojson.merge(topo, o.geometries.filter(x => x.id !== '010')); borders = topojson.mesh(topo, o, (a, b) => a !== b); for (const f of topojson.feature(topo, o).features) if (ids.has(f.id)) shape[f.id] = f;
@@ -168,6 +169,6 @@ const get = async u => { const r = await fetch(u + '?t=' + Math.floor(Date.now()
   new ResizeObserver(() => { size(); ext(); draw(performance.now()) }).observe($('#stage')); new ResizeObserver(() => { lanes(); bar() }).observe($('#time')); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', colours); new MutationObserver(colours).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
   document.fonts?.ready.then(() => dirty = true); const h = window.claude?.hot; if (h?.data?.sel) pick(h.data.sel); h?.snapshot?.(() => ({ sel })); requestAnimationFrame(t => { last = t; tick(t) });
   setInterval(mode, 15e3);
-  if (LIVE) { const more = async () => { if (document.visibilityState !== 'visible') return; try { const n = await pull(); if (fresh && n.end <= fresh.end) return; const first = !fresh; fresh = n; if (first) return swap('live'); if (D.mode !== 'live' || playing) return src(); const at = T >= D.end - 60; D = { ...replay, ...fresh }; take(); if (at) T = D.end; if (sel && !by[sel]) pick(null); paint() } catch { } }; setInterval(more, 6e4); document.addEventListener('visibilitychange', more) }
+  if (LIVE) { const more = async () => { if (document.visibilityState !== 'visible' || (fresh && Date.now() / 1000 - fresh.end < 280)) return; try { const n = await pull(); if (fresh && n.end <= fresh.end) return; const first = !fresh; fresh = n; if (first) return swap('live'); if (D.mode !== 'live' || playing) return src(); const at = T >= D.end - 60; D = { ...replay, ...fresh }; take(); if (at) T = D.end; if (sel && !by[sel]) pick(null); paint() } catch { } }; setInterval(more, 6e4); document.addEventListener('visibilitychange', more) }
 })();
 }
