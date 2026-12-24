@@ -55,7 +55,8 @@ def signals(al, usual, live=False):
         for a in A:
             if a['n'] is None: a['n'] = usual.get(k, {}).get(a['c'])
         big, groups, used = t.get('big', 20000) // (4 if live else 1), [], set()
-        if t['type'] == 'move' or t.get('chain'):                 # an idea crossing borders: up to 48 h between stops
+        if t.get('solo'): pass                                    # breaches in different countries are separate stories
+        elif t['type'] == 'move' or t.get('chain'):                 # an idea crossing borders: up to 48 h between stops
             for i, a in enumerate(A):
                 if groups and a['t'] - A[groups[-1][-1]]['t'] <= t.get('gap', 48) * H: groups[-1].append(i)
                 else: groups.append([i])
