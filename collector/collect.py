@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FEED = os.environ.get('TRENDS_URL', 'https://trends.google.com/trending/rss?geo={}')
 KEEP = 14 * 86400
 
-FIRST = 'US GB IN BR DE FR IL UA TR JP KR MX ES IT PH ID AU CA SA AE RU PL AR CO ZA'.split()   # read every pass; the others take turns
+PASS = 44      # a third of the countries every five minutes, so that each one is read about every 15 minutes
 
 class Slow(Exception): pass
 
@@ -20,9 +20,9 @@ def fetch(geo):
         raise
 
 def turn(C, st, now):
-    """The countries to read in this pass. Whoever has waited longest goes first, and the busiest countries wait a third as long."""
+    """The countries to read in this pass: whoever has waited longest, and nobody twice within ten minutes (Google itself counts in ten-minute steps)."""
     age = lambda g: now - st['read'].get(g, 0)
-    return sorted((g for g in C if age(g) > 150), key=lambda g: -age(g) * (3 if g in FIRST else 1))[:st['cap']]
+    return sorted((g for g in C if age(g) > 570), key=lambda g: -age(g))[:st['cap']]
 
 def volume(s):
     m = re.match(r'([\d.,]+)\s*([KM]?)', s or '')
@@ -51,7 +51,8 @@ def main(out):
     now = int(time.time()); os.makedirs(out, exist_ok=True); sp = os.path.join(out, 'state.json')
     try: st = json.load(open(sp, encoding='utf-8'))
     except Exception: st = dict(first=now, rows=[], seen={}, days={})
-    for k, d in (('read', {}), ('hot', {}), ('cap', 124), ('log', [])): st.setdefault(k, d)
+    for k, d in (('read', {}), ('hot', {}), ('log', [])): st.setdefault(k, d)
+    if st.get('plan') != PASS: st['plan'] = st['cap'] = PASS
     C = json.load(open(os.path.join(HERE, '..', 'site', 'data', 'replay.json'), encoding='utf-8'))['c']
     usual = json.load(open(os.path.join(HERE, 'usual.json')))
     ok, bad, plan = 0, {}, turn(C, st, now)
@@ -75,9 +76,9 @@ def main(out):
                 old = next((o for o in st['rows'] if o['c'] == geo and o['w'] == r['w'] and abs(o['t'] - r['t']) < 86400), None)
                 if old: old['v'] = max(old['v'], r['v']); old['news'] = r['news'] or old['news']
                 else: st['rows'].append(dict(r, k=k))
-    st['cap'] = max(15, ok * 3 // 4) if 'limit' in bad else min(len(C), st['cap'] + 5)      # ease off when told to, then feel the way back up
+    st['cap'] = max(10, st['cap'] // 2) if 'limit' in bad else min(PASS, st['cap'] + 5)      # ease off when told to, then feel the way back up
     st['log'] = (st['log'] + [[now, len(plan), ok, bad.get('limit', ''), int(time.time()) - now, st['cap']]])[-300:]
-    if plan and not ok: json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); sys.exit(f'No country could be read: {dict(list(bad.items())[:3])}')
+    if plan and not ok: json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('No country could be read:', dict(list(bad.items())[:3])); sys.exit(3)
     st['rows'] = [r for r in st['rows'] if now - r['t'] < KEEP]
     st['seen'] = {h: t for h, t in st['seen'].items() if now - t < 4 * 86400}
     st['days'] = {d: n for d, n in st['days'].items() if now // 86400 - int(d) < 14}
@@ -88,7 +89,7 @@ def main(out):
             for s, u in a['news']:
                 if u not in urls and len(news) < 4: urls.add(u); news.append([s, u])
         S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, name=(lambda n: n if n.isascii() else '')(engine.service(g[0]['w'])) if k == 'down' else '', type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
-    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=max(st['read'].values()), newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=sum(now - t < 2700 for t in st['read'].values()), signals=S)
-    for n, d in (('live.json', live), ('now.json', dict(end=max(st['read'].values()), c=st['hot'])), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=max(st['read'].values()), newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=sum(now - t < 3600 for t in st['read'].values()), signals=S)
+    for n, d in (('live.json', live), ('now.json', dict(end=max(st['read'].values()), c=st['hot'], r=st['read'])), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print(f'{ok} of {len(plan)} countries read, {len(st["rows"])} matching searches, {len(S)} signals', bad if len(bad) < 6 else list(bad)[:6])
 if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else 'out')
