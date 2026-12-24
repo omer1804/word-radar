@@ -20,4 +20,11 @@ A world monitor built on what people suddenly search for.
 - Google limits how many feeds one address may read. The collector stops a pass at the first refusal, halves the next ones and waits 20 minutes if nothing could be read. Do not raise `PASS`.
 - Rarity counts come from a two-year archive that leaves out non-Latin scripts, so the "rare" rule is off for those countries.
 
+## Topics
+
+- `topics.json` holds six subjects: business, nature, outages, emergencies, health and rumours. A topic matches the words people typed (`re`); business and emergency topics also match the headlines Google links to a search (`head`), because a person's name says nothing by itself.
+- Alerts from several countries become one event only when they name the same thing or, for earthquakes, storms and power cuts, when the countries are neighbours (`link`).
+- A new topic also needs `q_`, `t_` lines in every file of `site/lang/` and a place in `CAT` in `site/app.js`.
+- The exchange rate beside a currency signal is read by the page from [exchange-api](https://github.com/fawazahmed0/exchange-api), once a day per date.
+
 Search data: Google Trends. Yearly counts: [GoogleTrendArchive](https://huggingface.co/datasets/aurman/GoogleTrendArchive), CC BY 4.0.

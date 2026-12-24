@@ -47,6 +47,20 @@ def title(k, g, C):
     cs = list(dict.fromkeys(a['c'] for a in g)); lab = engine.TOPICS[k]['label']
     return f'{lab} searches in ' + (C[cs[0]][0] if len(cs) == 1 else f'{len(cs)} countries')
 
+def publish(st, out, C, usual, now):
+    for r in st['rows']: r['k'] = engine.topic_of(r['w'], [x[2] for x in r['news'] if len(x) > 2 and x[2]])
+    st['rows'] = [r for r in st['rows'] if r['k']]
+    S = []
+    for k, g in engine.signals(engine.alerts(st['rows']), usual, live=True):
+        news, urls = [], set()
+        for a in sorted(g, key=lambda a: -a['v']):
+            for x in a['news']:
+                if x[1] not in urls and len(news) < 4: urls.add(x[1]); news.append(x)
+        S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, name=(lambda n: n if n.isascii() else '')(engine.service(g[0]['w'])) if k == 'down' else '', type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
+    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=max(st['read'].values()), newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=sum(now - t < 3600 for t in st['read'].values()), signals=S)
+    for n, d in (('live.json', live), ('now.json', dict(end=max(st['read'].values()), c=st['hot'], r=st['read'])), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    return S
+
 def main(out):
     now = int(time.time()); os.makedirs(out, exist_ok=True); sp = os.path.join(out, 'state.json')
     try: st = json.load(open(sp, encoding='utf-8'))
@@ -66,12 +80,12 @@ def main(out):
                 continue
             miss = 0
             ok += 1; st['read'][geo] = now; time.sleep(.25)
-            st['hot'][geo] = [[r['w'], r['t'], r['v'], *(r['news'][0] if r['news'] else []), *[x[2] for x in r['news'][1:]]] for r in sorted(items, key=lambda r: -r['t'])[:10]]
+            st['hot'][geo] = [[r['w'], r['t'], r['v'], *(r['news'][0] if r['news'] else ['', '', '']), engine.topic_of(r['w'], [x[2] for x in r['news'] if x[2]]) or ''] for r in sorted(items, key=lambda r: -r['t'])[:10]]
             for r in items:
                 h = hashlib.md5(f"{geo}|{r['w']}|{r['t'] // 86400}".encode()).hexdigest()[:10]
                 if h not in st['seen']:
                     st['seen'][h] = r['t']; d = str(r['t'] // 86400); st['days'][d] = st['days'].get(d, 0) + 1
-                k = engine.topic_of(r['w'])
+                k = engine.topic_of(r['w'], [x[2] for x in r['news'] if x[2]])
                 if not k: continue
                 old = next((o for o in st['rows'] if o['c'] == geo and o['w'] == r['w'] and abs(o['t'] - r['t']) < 86400), None)
                 if old: old['v'] = max(old['v'], r['v']); old['news'] = r['news'] or old['news']
@@ -82,14 +96,6 @@ def main(out):
     st['rows'] = [r for r in st['rows'] if now - r['t'] < KEEP]
     st['seen'] = {h: t for h, t in st['seen'].items() if now - t < 4 * 86400}
     st['days'] = {d: n for d, n in st['days'].items() if now // 86400 - int(d) < 14}
-    S = []
-    for k, g in engine.signals(engine.alerts(st['rows']), usual, live=True):
-        news, urls = [], set()
-        for a in sorted(g, key=lambda a: -a['v']):
-            for x in a['news']:
-                if x[1] not in urls and len(news) < 4: urls.add(x[1]); news.append(x)
-        S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, name=(lambda n: n if n.isascii() else '')(engine.service(g[0]['w'])) if k == 'down' else '', type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
-    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=max(st['read'].values()), newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=sum(now - t < 3600 for t in st['read'].values()), signals=S)
-    for n, d in (('live.json', live), ('now.json', dict(end=max(st['read'].values()), c={g: [x[:6] for x in a] for g, a in st['hot'].items()}, r=st['read'])), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    S = publish(st, out, C, usual, now)
     print(f'{ok} of {len(plan)} countries read, {len(st["rows"])} matching searches, {len(S)} signals', bad if len(bad) < 6 else list(bad)[:6])
 if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else 'out')
