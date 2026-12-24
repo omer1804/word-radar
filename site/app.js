@@ -80,7 +80,7 @@ function feed(force) {
 
 /* ---------- details ---------- */
 const bidi = x => esc(x).replace(/([“«]\s?|&quot;)(.+?)(\s?[”»]|&quot;)/g, '$1<bdi>$2</bdi>$3');
-const topic = k => t('t_' + k);
+const topic = k => L.u['t_' + k] || t('t_down');
 const rare = r => r[3] == null ? '' : r[3] === 0 ? (r[4] ? t('r_since', { m: fmt({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(r[4])) }) : t('r_never')) : r[3] === 1 ? t('r_once') : r[3] === 2 ? t('r_twice') : t('r_n', { n: num(r[3]) });
 function said() { const s = by[sel], R = s.rows.filter(r => r[1] <= T), n = all ? 99 : 7, el = $('#said'); if (!el || +el.dataset.n === R.length + (all ? 1000 : 0)) return; el.dataset.n = R.length + (all ? 1000 : 0); el.innerHTML = R.slice(0, n).map((r, i) => `<li><div class="l"><button class="lk" style="padding:0;min-height:0" data-c="${r[0]}">${esc(nm(r[0]))}</button><span dir="${i ? 'ltr' : 'auto'}">${i ? gap(r[1] - R[0][1]) : full(r[1])}</span></div><span class="tag" dir="auto">${esc(r[5])}</span><small>${esc(t('vol', { v: vol(r[2]) }))}${rare(r) ? '. ' + esc(rare(r)) : ''}</small></li>`).join(''); $('#more').hidden = R.length <= n; $('#more').textContent = t('more', { n: num(R.length) }) }
 function card(keep) {
