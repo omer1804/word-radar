@@ -1,20 +1,29 @@
 """Reads Google's "Trending now" feed for each country and writes live.json for the page.
 Python standard library only. Usage: python collector/collect.py OUT_DIR   (OUT_DIR keeps state.json between runs)"""
-import concurrent.futures as cf, email.utils, hashlib, json, os, re, sys, time, urllib.request
+import email.utils, hashlib, json, os, re, sys, time, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 import engine
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEED = os.environ.get('TRENDS_URL', 'https://trends.google.com/trending/rss?geo={}')
 KEEP = 14 * 86400
 
+FIRST = 'US GB IN BR DE FR IL UA TR JP KR MX ES IT PH ID AU CA SA AE RU PL AR CO ZA'.split()   # read every pass; the others take turns
+
+class Slow(Exception): pass
+
 def fetch(geo):
-    for wait in (0, 5, 20):
-        time.sleep(wait)
-        try:
-            req = urllib.request.Request(FEED.format(geo), headers={'User-Agent': 'Mozilla/5.0 (compatible; WordRadar)'})
-            return geo, urllib.request.urlopen(req, timeout=20).read()
-        except Exception as e: err = e
-    return geo, err
+    """One polite request. When Google says 'too many', stop asking instead of trying again."""
+    req = urllib.request.Request(FEED.format(geo), headers={'User-Agent': 'Mozilla/5.0 (compatible; WordRadar; +https://github.com/omer1804/word-radar)'})
+    try: return urllib.request.urlopen(req, timeout=12).read()
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429, 503): raise Slow(f'{e.code} {e.headers.get("Retry-After") or ""}'.strip())
+        raise
+
+def turn(C, st, now):
+    """The countries to read in this pass: the busiest first, then whoever has waited longest, up to today's allowance."""
+    age = lambda g: now - st['read'].get(g, 0)
+    due = [g for g in FIRST if g in C and age(g) > 200] + sorted((g for g in C if g not in FIRST and age(g) > 700), key=lambda g: -age(g))
+    return due[:st['cap']]
 
 def volume(s):
     m = re.match(r'([\d.,]+)\s*([KM]?)', s or '')
@@ -43,15 +52,16 @@ def main(out):
     now = int(time.time()); os.makedirs(out, exist_ok=True); sp = os.path.join(out, 'state.json')
     try: st = json.load(open(sp, encoding='utf-8'))
     except Exception: st = dict(first=now, rows=[], seen={}, days={})
+    for k, d in (('read', {}), ('hot', {}), ('cap', 124), ('log', [])): st.setdefault(k, d)
     C = json.load(open(os.path.join(HERE, '..', 'site', 'data', 'replay.json'), encoding='utf-8'))['c']
     usual = json.load(open(os.path.join(HERE, 'usual.json')))
-    ok, bad, hot = 0, {}, {}
-    with cf.ThreadPoolExecutor(4) as ex:
-        for geo, x in ex.map(fetch, C):
-            if isinstance(x, Exception): bad[geo] = str(x); continue
-            try: items = parse(geo, x, now)
-            except ET.ParseError as e: bad[geo] = str(e); continue
-            ok += 1; hot[geo] = [[r['w'], r['t'], r['v'], *(r['news'][0] if r['news'] else [])] for r in sorted(items, key=lambda r: -r['t'])[:10]]
+    ok, bad, plan = 0, {}, turn(C, st, now)
+    for geo in plan:
+            try: items = parse(geo, fetch(geo), now)
+            except Slow as e: bad['limit'] = str(e); break
+            except Exception as e: bad[geo] = str(e)[:80]; continue
+            ok += 1; st['read'][geo] = now; time.sleep(.25)
+            st['hot'][geo] = [[r['w'], r['t'], r['v'], *(r['news'][0] if r['news'] else [])] for r in sorted(items, key=lambda r: -r['t'])[:10]]
             for r in items:
                 h = hashlib.md5(f"{geo}|{r['w']}|{r['t'] // 86400}".encode()).hexdigest()[:10]
                 if h not in st['seen']:
@@ -61,7 +71,9 @@ def main(out):
                 old = next((o for o in st['rows'] if o['c'] == geo and o['w'] == r['w'] and abs(o['t'] - r['t']) < 86400), None)
                 if old: old['v'] = max(old['v'], r['v']); old['news'] = r['news'] or old['news']
                 else: st['rows'].append(dict(r, k=k))
-    if not ok: sys.exit(f'No country could be read. First errors: {dict(list(bad.items())[:3])}')
+    st['cap'] = max(15, ok * 3 // 4) if 'limit' in bad else min(len(C), st['cap'] + 6)      # ease off when told to, then feel the way back up
+    st['log'] = (st['log'] + [[now, len(plan), ok, bad.get('limit', ''), int(time.time()) - now, st['cap']]])[-300:]
+    if plan and not ok: json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); sys.exit(f'No country could be read: {dict(list(bad.items())[:3])}')
     st['rows'] = [r for r in st['rows'] if now - r['t'] < KEEP]
     st['seen'] = {h: t for h, t in st['seen'].items() if now - t < 4 * 86400}
     st['days'] = {d: n for d, n in st['days'].items() if now // 86400 - int(d) < 14}
@@ -72,7 +84,7 @@ def main(out):
             for s, u in a['news']:
                 if u not in urls and len(news) < 4: urls.add(u); news.append([s, u])
         S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, name=(lambda n: n if n.isascii() else '')(engine.service(g[0]['w'])) if k == 'down' else '', type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
-    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=now, newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=ok, signals=S)
-    for n, d in (('live.json', live), ('now.json', dict(end=now, c=hot)), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{ok} countries read, {len(bad)} failed, {len(st["rows"])} matching searches, {len(S)} signals', bad if len(bad) < 6 else list(bad)[:6])
+    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=now, newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=sum(now - t < 2700 for t in st['read'].values()), signals=S)
+    for n, d in (('live.json', live), ('now.json', dict(end=now, c=st['hot'])), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print(f'{ok} of {len(plan)} countries read, {len(st["rows"])} matching searches, {len(S)} signals', bad if len(bad) < 6 else list(bad)[:6])
 if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else 'out')
