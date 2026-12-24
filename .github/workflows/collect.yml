@@ -1,24 +1,14 @@
 name: Collect
 on:
-  schedule: [{cron: "*/5 * * * *"}]
+  schedule: [{cron: "*/15 * * * *"}]
   workflow_dispatch:
-permissions: {contents: write}
+permissions: {contents: write, actions: write}
 concurrency: {group: collect, cancel-in-progress: false}
 jobs:
   collect:
-    if: github.event_name != 'schedule' || !github.event.repository.private
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - name: Bring back the last state
-        run: |
-          mkdir -p out
-          git fetch origin live && git show FETCH_HEAD:state.json > out/state.json || rm -f out/state.json
-      - run: python3 collector/collect.py out
-      - name: Save to the live branch
-        run: |
-          cd out && for i in 0 1 2 3 4 5 6 7 8 9; do mkdir -p s/$i && cp live.json now.json s/$i/; done
-          git init -q -b live && git add live.json now.json state.json s
-          git -c user.name=collector -c user.email=collector@users.noreply.github.com commit -qm "Update"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
+      - run: bash collector/run.sh
+        env: {GH_TOKEN: "${{ github.token }}"}
