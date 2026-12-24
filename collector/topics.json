@@ -11,6 +11,7 @@
 {"id":"blast","label":"Explosion","type":"now","re":"\\bexplosion|explosao|patlama|ledakan|wybuch|eksploz|explozie|gas leak|fuga de gas|פיצוץ|انفجار|爆発|폭발|взрыв|εκρηξη"},
 {"id":"storm","label":"Severe weather","type":"now","re":"tornado (warn|watch)|flash flood|inundacion|alagamento|evacua|landslide|alerta extremo|typhoon|שיטפון|הצפות|فيضان|台風|태풍|наводнение"},
 {"id":"virus","label":"Outbreak","type":"now","re":"ebola|norovirus|mpox|measles|sarampi|sarampo|cholera|marburg|bird flu|gripe aviar|hantavirus|outbreak|nipah|חצבת|الكوليرا|はしか|홍역|корь"},
+{"id":"cyber","label":"Data breach","type":"now","re":"data (breach|leak)|cyber ?(attack|security incident)|\\bhacked\\b|ransomware|filtracion de datos|vazamento de dados|fuite de donnees|cyberattaque|ciberataque|datenleck|hackerangriff|veri ihlali|kebocoran data|דליפת מידע|מתקפת סייבר|פריצת סייבר|تسريب بيانات|هجوم سيبراني|情報漏洩|不正アクセス|개인정보 유출|해킹|утечка данных|кибератака"},
 {"id":"nuclear","label":"Nuclear","type":"now","re":"nuclear (war|plant|accident|leak)|guerra nuclear|central nuclear|centrala nucleara|radiation leak|kernkraftwerk|atomkraftwerk|מלחמה גרעינית|حرب نووية|原発|ядерная война"},
 {"id":"asteroid","label":"Asteroid","type":"move","re":"asteroid|אסטרואיד|小惑星|소행성|астероид|αστεροειδ"}
 ]}
