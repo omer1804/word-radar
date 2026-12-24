@@ -12,7 +12,7 @@ const nm = c => { if (lang === 'en') return C[c]?.[0] || c; try { return new Int
 const cn = n => { const c = L.u.cn || {}; return (n === 2 && c.two || c[new Intl.PluralRules(loc()).select(n)] || c.other || '{n}').replace('{n}', num(n)) };
 const day = x => fmt({ day: 'numeric', month: 'short', ...tz() }).format(x * 1000), clock = x => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...tz() }).format(x * 1000), full = x => day(x) + ', ' + clock(x);
 const vol = v => v >= 1e6 ? num(v, { notation: 'compact', compactDisplay: 'long' }) + '+' : num(v) + '+', unit = (n, u) => '+' + num(n, { style: 'unit', unit: u, unitDisplay: 'short' }), gap = s => s < 90 * 60 ? unit(Math.round(s / 60), 'minute') : s < 48 * H ? unit(Math.round(s / H), 'hour') : unit(Math.round(s / DAY), 'day');
-const ago = s => { const m = Math.max(0, Math.round(s / 60)), f = new Intl.RelativeTimeFormat(loc(), { numeric: 'always' }); return m < 90 ? f.format(-m, 'minute') : m < 2880 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day') };
+const ago = s => { const m = Math.max(0, Math.round(s / 60)), f = new Intl.RelativeTimeFormat(loc(), { numeric: 'always' }); return m < 1 ? new Intl.RelativeTimeFormat(loc(), { numeric: 'auto' }).format(0, 'second') : m < 90 ? f.format(-m, 'minute') : m < 2880 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day') };
 const txt = (k, id, d) => L.r?.[k]?.[id] || d || '', cap = s => s[0].toUpperCase() + s.slice(1);
 const place1 = s => { const l = lands(s); return l.length < 2 ? nm(s.rows[0][0]) : cn(l.length) }, title = s => s.title && D.mode !== 'live' ? txt('t', s.id, s.title) : s.name ? t('ttld', { x: cap(s.name), p: place1(s) }) : t('ttl', { x: topic(s.k), p: place1(s) });
 const lands = (s, t = T) => [...new Set(s.rows.filter(r => r[1] <= t).map(r => r[0]))], lastT = (s, t = T) => s.rows.filter(r => r[1] <= t).at(-1)?.[1] ?? 0, watched = s => wt.includes(s.k) || s.rows.some(r => wc.includes(r[0])), show = s => cat === 'all' || (cat === 'watch' ? watched(s) : s.type === cat);
@@ -42,7 +42,7 @@ function draw(ts) {
   if (view === 'globe') { proj.rotate(rot); g.beginPath(); path({ type: 'Sphere' }); g.fillStyle = col.edge; g.globalAlpha = .45; g.fill(); g.globalAlpha = 1 }
   g.beginPath(); path(land); g.fillStyle = col.land; g.fill();
   const one = by[sel], list = one ? [one] : ctry ? [] : S.filter(s => show(s) && s.t0 <= T && T - lastT(s) <= DAY), lit = [];
-  if (ctry) { fill(ctry, col.ink, .8) }
+  if (ctry) { fill(ctry, col.ink, .8); const p = xy(ctry); if (p) { g.beginPath(); g.arc(p[0], p[1], 13, 0, 7); g.lineWidth = 2.500; g.strokeStyle = col.ink; g.stroke() } }
   for (const s of list) for (const r of s.rows) if (r[1] <= T) { const age = T - r[1], a = one ? .75 : age < DAY ? .85 - .55 * age / DAY : 0; if (a > 0) lit.push([s, r, a]) }
   { const top = {}; for (const l of lit) if (!top[l[1][0]] || l[1][1] >= top[l[1][0]][1][1]) top[l[1][0]] = l; for (const c in top) fill(c, col[top[c][0].type], top[c][2]) }
   g.beginPath(); path(borders); g.lineWidth = .7; g.strokeStyle = col.edge; g.stroke();
@@ -76,6 +76,7 @@ function feed(force) {
 }
 
 /* ---------- details ---------- */
+const bidi = x => esc(x).replace(/([“«]\s?|&quot;)(.+?)(\s?[”»]|&quot;)/g, '$1<bdi>$2</bdi>$3');
 const topic = k => t('t_' + k);
 const rare = r => r[3] == null ? '' : r[3] === 0 ? (r[4] ? t('r_since', { m: fmt({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(r[4])) }) : t('r_never')) : r[3] === 1 ? t('r_once') : r[3] === 2 ? t('r_twice') : t('r_n', { n: num(r[3]) });
 function said() { const s = by[sel], R = s.rows.filter(r => r[1] <= T), n = all ? 99 : 7, el = $('#said'); if (!el || +el.dataset.n === R.length + (all ? 1000 : 0)) return; el.dataset.n = R.length + (all ? 1000 : 0); el.innerHTML = R.slice(0, n).map((r, i) => `<li><div class="l"><button class="lk" style="padding:0;min-height:0" data-c="${r[0]}">${esc(nm(r[0]))}</button><span dir="${i ? 'ltr' : 'auto'}">${i ? gap(r[1] - R[0][1]) : full(r[1])}</span></div><span class="tag" dir="auto">${esc(r[5])}</span><small>${esc(t('vol', { v: vol(r[2]) }))}${rare(r) ? '. ' + esc(rare(r)) : ''}</small></li>`).join(''); $('#more').hidden = R.length <= n; $('#more').textContent = t('more', { n: num(R.length) }) }
@@ -86,7 +87,7 @@ function card(keep) {
     <div class="ver"><b>${esc(t('l_' + s.verdict))}</b><p>${esc(s.verdict === 'open' ? t('x_open') : s.verdict === 'news' ? t('x_news') : note)}</p><p class="src">${s.src.length ? s.src.slice(0, 4).map(a => `<a href="${safe(a[1])}" target="_blank" rel="noopener" dir="auto">${esc(a[0])}</a>`).join('') : `<a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">${esc(t('find'))}</a>`}</p></div>
     <div class="act">${s.rows.length > 1 ? `<button class="btn" id="one">${esc(t('again'))}</button>` : ''}<button class="btn g" data-wt="${s.k}" aria-pressed="${on}">${esc(t(on ? 'watching' : 'watch', { x: topic(s.k) }))}</button></div>
     ${why ? `<h3>${esc(t('why'))}</h3><p>${esc(why)}</p>` : ''}
-    ${s.grow.length ? `<h3>${esc(t('grew'))}</h3><ol class="grow">${s.grow.map((a, i) => { const x = L.r?.g?.[i] || a[2]; return `<li><time>${day(a[0])}${a[1] === 's' ? '<br>' + clock(a[0]) : ''}</time><span class="${a[1] === 's' ? 's' : ''}">${a[3] ? `<a href="${safe(a[3])}" target="_blank" rel="noopener">${esc(x)}</a>` : esc(x)}</span></li>` }).join('')}</ol><p class="sm" style="margin-top:6px">${esc(t('bold'))}</p>` : ''}
+    ${s.grow.length ? `<h3>${esc(t('grew'))}</h3><ol class="grow">${s.grow.map((a, i) => { const x = L.r?.g?.[i] || a[2]; return `<li><time>${day(a[0])}${a[1] === 's' ? '<br>' + clock(a[0]) : ''}</time><span class="${a[1] === 's' ? 's' : ''}">${a[3] ? `<a href="${safe(a[3])}" target="_blank" rel="noopener">${bidi(x)}</a>` : bidi(x)}</span></li>` }).join('')}</ol><p class="sm" style="margin-top:6px">${esc(t('bold'))}</p>` : ''}
     <h3>${esc(t('typed'))}</h3><ol class="said" id="said"></ol><button class="lk" id="more" hidden></button></div>`; if (!keep) all = false; said(); el.scrollTop = top; return }
   const c = ctry, on = wc.includes(c), mine = S.filter(s => s.rows.some(r => r[0] === c && r[1] <= T)), F = Object.entries(D.usual).map(([k, v]) => [topic(k), v[c] || 0]), mx = Math.max(12, ...F.map(f => f[1]));
   el.innerHTML = `${X}<div><p class="kind">${esc(t('country'))}</p><h2>${esc(nm(c))}</h2><div class="act"><button class="btn g" data-wc="${c}" aria-pressed="${on}">${esc(t(on ? 'watching' : 'watch', { x: nm(c) }))}</button></div>${on ? `<p class="sm" style="margin-top:8px">${esc(t('saved'))}</p>` : ''}
@@ -106,7 +107,7 @@ function lanes() {
   const L = [], X = t => (t - D.start) / (D.end - D.start) * 1000, n = 6; let h = '';
   for (const s of [...S].sort((a, b) => a.t0 - b.t0)) { const x = X(s.t0), w = Math.max(9, X(s.t1) - x); let i = 0; while (i < n - 1 && L[i] > x - 3) i++; L[i] = x + w; h += `<rect class="b" data-s="${s.id}" x="${Math.min(x, 991)}" y="${i * 7}" width="${w}" height="5" rx="1.500" fill="var(--${s.type})" opacity="${show(s) ? 1 : .2}"><title>${esc(title(s))}</title></rect>` }
   $('#lanes').setAttribute('viewBox', '0 0 1000 42'); $('#lanes').innerHTML = h + '<rect id="ph" y="-2" width="2" height="46" fill="var(--ink)"/>';
-  const d = (D.end - D.start) / DAY, step = Math.max(1, Math.ceil(d / (innerWidth < 760 ? 4 : 7))); let m = Math.ceil(D.start / DAY) * DAY, o = ''; for (; m <= D.end - DAY * d * .03; m += step * DAY) { const x = (m - D.start) / (D.end - D.start) * 100; o += `<span style="${x > 88 ? 'right:0' : `left:${x}%`}">${day(m + H * 12)}</span>` } $('#days').innerHTML = o
+  const d = (D.end - D.start) / DAY, step = Math.max(1, Math.ceil(d / Math.max(2, Math.min(7, Math.floor($('#lanes').getBoundingClientRect().width / (lang === 'ar' ? 105 : 85)))))); let m = Math.ceil(D.start / DAY) * DAY, o = ''; for (; m <= D.end - DAY * d * .03; m += step * DAY) { const x = (m - D.start) / (D.end - D.start) * 100; o += `<span dir="auto" style="${x > 88 ? 'right:0' : `left:${x}%`}">${day(m + H * 12)}</span>` } $('#days').innerHTML = o
 }
 const play = (a, b, ms) => { T = a; stop = b; speed = (b - a) / ms; seen.clear(); playing = true; ctl(); $('#said')?.removeAttribute('data-n') };
 const setT = t => { playing = false; T = t; seen.clear(); ctl(); bar(); feed(); if (sel && by[sel].t0 > T) { sel = null; card(); size() } else if (sel) said(); else if (ctry) card(1); dirty = true };
@@ -132,7 +133,7 @@ const paint = () => { zone(); src(); feed(1); lanes(); ctl(); bar(); card(1); mo
 /* when was this last updated */
 function mode() {
   const lv = D.mode === 'live', s = lv ? Date.now() / 1000 - D.end : 0, late = s > 20 * 60; $('#mode').className = 'mode' + (lv ? late ? ' late' : ' live' : '');
-  $('#ms').innerHTML = lv ? `${esc(t('live'))}<em> · ${esc(t('upd', { a: ago(s) }))}</em><u> · ${clock(D.end)}</u>` : `${esc(t('replay'))}<em> · ${esc(t('nov'))}</em>`;
+  $('#ms').innerHTML = lv ? `${esc(t('live'))}<em>${esc(t('upd', { a: ago(s) }))}</em><u>${clock(D.end)}</u>` : `${esc(t('replay'))}<em>${esc(t('nov'))}</em>`;
   $('#stamp').innerHTML = lv ? `<b>${esc(t('last', { t: full(D.end) }))}</b><br>${esc(late ? t('late') : t('next', { t: clock(D.end + Math.ceil((s + 1) / 300) * 300) }))}` : LIVE ? '' : `<a href="${HOME}" target="_blank" rel="noopener">${esc(t('golive'))}</a>`; $('#stamp').hidden = !lv && !!LIVE
 }
 const src = () => { $('#src').hidden = !fresh; $('#src').innerHTML = [['live', t('live')], ['replay', t('nov')]].map(([k, l]) => `<button data-src="${k}" aria-pressed="${D.mode === k}">${esc(l)}</button>`).join('') };
@@ -160,7 +161,7 @@ const pull = async () => { const r = await fetch(LIVE + (LIVE.includes('?') ? '&
   const o = topo.objects.countries, ids = new Set(Object.values(C).map(c => c[3])); land = topojson.merge(topo, o.geometries.filter(x => x.id !== '010')); borders = topojson.mesh(topo, o, (a, b) => a !== b); for (const f of topojson.feature(topo, o).features) if (ids.has(f.id)) shape[f.id] = f;
   zoom = d3.zoom().scaleExtent([1, 8]).filter(e => view === 'flat' && (e.type.startsWith('touch') ? e.touches.length > 1 : !e.button)).on('zoom', e => { z = e.transform; size() }); const ext = () => zoom.extent([[0, 0], [WW, HH]]).translateExtent([[0, 0], [WW, HH]]);
   colours(); views(); words(); size(); ext(); d3.select(cv).call(zoom).on('dblclick.zoom', null); paint();
-  new ResizeObserver(() => { size(); ext(); draw(performance.now()) }).observe($('#stage')); addEventListener('resize', () => { lanes(); bar() }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', colours); new MutationObserver(colours).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+  new ResizeObserver(() => { size(); ext(); draw(performance.now()) }).observe($('#stage')); new ResizeObserver(() => { lanes(); bar() }).observe($('#time')); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', colours); new MutationObserver(colours).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
   document.fonts?.ready.then(() => dirty = true); const h = window.claude?.hot; if (h?.data?.sel) pick(h.data.sel); h?.snapshot?.(() => ({ sel })); requestAnimationFrame(t => { last = t; tick(t) });
   setInterval(mode, 15e3);
   if (LIVE) { const more = async () => { if (document.visibilityState !== 'visible') return; try { const n = await pull(); if (fresh && n.end <= fresh.end) return; const first = !fresh; fresh = n; if (first) return swap('live'); if (D.mode !== 'live' || playing) return src(); const at = T >= D.end - 60; D = { ...replay, ...fresh }; take(); if (at) T = D.end; if (sel && !by[sel]) pick(null); paint() } catch { } }; setInterval(more, 6e4); document.addEventListener('visibilitychange', more) }
