@@ -18,6 +18,6 @@ jobs:
       - run: python3 collector/collect.py out
       - name: Save to the live branch
         run: |
-          cd out && git init -q -b live && git add live.json state.json
+          cd out && git init -q -b live && git add live.json now.json state.json
           git -c user.name=collector -c user.email=collector@users.noreply.github.com commit -qm "Update"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
