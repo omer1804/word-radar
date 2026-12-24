@@ -20,10 +20,9 @@ def fetch(geo):
         raise
 
 def turn(C, st, now):
-    """The countries to read in this pass: the busiest first, then whoever has waited longest, up to today's allowance."""
+    """The countries to read in this pass. Whoever has waited longest goes first, and the busiest countries wait a third as long."""
     age = lambda g: now - st['read'].get(g, 0)
-    due = [g for g in FIRST if g in C and age(g) > 150] + sorted((g for g in C if g not in FIRST and age(g) > 700), key=lambda g: -age(g))
-    return due[:st['cap']]
+    return sorted((g for g in C if age(g) > 150), key=lambda g: -age(g) * (3 if g in FIRST else 1))[:st['cap']]
 
 def volume(s):
     m = re.match(r'([\d.,]+)\s*([KM]?)', s or '')
@@ -76,7 +75,7 @@ def main(out):
                 old = next((o for o in st['rows'] if o['c'] == geo and o['w'] == r['w'] and abs(o['t'] - r['t']) < 86400), None)
                 if old: old['v'] = max(old['v'], r['v']); old['news'] = r['news'] or old['news']
                 else: st['rows'].append(dict(r, k=k))
-    st['cap'] = max(15, ok * 3 // 4) if 'limit' in bad else min(len(C), st['cap'] + 6)      # ease off when told to, then feel the way back up
+    st['cap'] = max(15, ok * 3 // 4) if 'limit' in bad else min(len(C), st['cap'] + 5)      # ease off when told to, then feel the way back up
     st['log'] = (st['log'] + [[now, len(plan), ok, bad.get('limit', ''), int(time.time()) - now, st['cap']]])[-300:]
     if plan and not ok: json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); sys.exit(f'No country could be read: {dict(list(bad.items())[:3])}')
     st['rows'] = [r for r in st['rows'] if now - r['t'] < KEEP]
