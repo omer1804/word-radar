@@ -12,7 +12,7 @@ if [ $CODE -eq 0 ]; then (
   git -c user.name=collector -c user.email=collector@users.noreply.github.com commit -qm "Update"
   git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$R.git" live
 ); fi
-LEFT=$(( (T / 300) * 300 + WAIT - 25 - $(date +%s) )); [ $LEFT -gt 0 ] && sleep $LEFT     # a new run needs about 25 seconds to start
+LEFT=$(( ((T + 90) / 300) * 300 + WAIT - 25 - $(date +%s) )); [ $LEFT -gt 0 ] && sleep $LEFT     # a new run needs about 25 seconds to start
 N=$(gh api "repos/$R/actions/workflows/collect.yml/runs?per_page=10" -q "[.workflow_runs[]|select(.id!=$GITHUB_RUN_ID and .status!=\"completed\")]|length" || echo 0)
 [ "${N:-0}" -gt 0 ] || gh api -X POST "repos/$R/actions/workflows/collect.yml/dispatches" -f ref=main
 echo "pass ended with code $CODE"
