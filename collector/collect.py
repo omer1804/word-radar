@@ -66,13 +66,13 @@ def main(out):
     st['seen'] = {h: t for h, t in st['seen'].items() if now - t < 4 * 86400}
     st['days'] = {d: n for d, n in st['days'].items() if now // 86400 - int(d) < 14}
     S = []
-    for k, g in engine.signals(engine.alerts(st['rows']), usual):
+    for k, g in engine.signals(engine.alerts(st['rows']), usual, live=True):
         news, urls = [], set()
         for a in sorted(g, key=lambda a: -a['v']):
             for s, u in a['news']:
                 if u not in urls and len(news) < 4: urls.add(u); news.append([s, u])
-        S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
-    live = dict(mode='live', start=max(st['first'] - 3 * 86400, now - KEEP), end=now, total=sum(st['days'].values()), countries=ok, signals=S)
+        S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, name=(lambda n: n if n.isascii() else '')(engine.service(g[0]['w'])) if k == 'down' else '', type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
+    live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=now, newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=ok, signals=S)
     for n, d in (('live.json', live), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print(f'{ok} countries read, {len(bad)} failed, {len(st["rows"])} matching searches, {len(S)} signals', bad if len(bad) < 6 else list(bad)[:6])
 if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else 'out')
