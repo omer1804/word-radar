@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FEED = os.environ.get('TRENDS_URL', 'https://trends.google.com/trending/rss?geo={}')
 KEEP = 14 * 86400
 
+OFTEN = set('US GB IN IL DE FR BR MX ES IT TR JP CA AU AR CO ID PL NL ZA EG SA KR NG'.split())      # read every ten minutes; the rest wait about 16
 PASS = 44      # a third of the countries every five minutes, so that each one is read about every 15 minutes
 
 class Slow(Exception): pass
@@ -22,7 +23,7 @@ def fetch(geo):
 def turn(C, st, now):
     """The countries to read in this pass: whoever has waited longest, and nobody twice within ten minutes (Google itself counts in ten-minute steps)."""
     age = lambda g: now - st['read'].get(g, 0)
-    return sorted((g for g in C if age(g) > 570), key=lambda g: -age(g))[:st['cap']]
+    return sorted((g for g in C if age(g) > 570), key=lambda g: (g not in OFTEN, -age(g)))[:st['cap']]
 
 def volume(s):
     m = re.match(r'([\d.,]+)\s*([KM]?)', s or '')
@@ -42,6 +43,23 @@ def parse(geo, xml, now):
         except Exception: t = now
         if f.get('title') and now - 3 * 86400 < t <= now + 3600: out.append(dict(c=geo, t=min(t, now), v=volume(f.get('approx_traffic')), w=f['title'], news=news[:3]))
     return out
+
+WEEK = 7 * 86400
+
+def remember(h, r, now):
+    """The history of one search in one country: [start, [[when seen, searches], ...], last seen in the list, reports]. Google's count is a step, so only the steps are kept."""
+    k = r['c'] + '|' + r['w']; o = h.get(k)
+    if o and r['t'] - o[0] > 20 * 3600: h[f'{k}|{o[0]}'] = o; o = None
+    if not o: h[k] = [r['t'], [[now, r['v']]], now, r['news']]; return
+    if r['v'] > o[1][-1][1]: o[1].append([now, r['v']])
+    o[2] = now; o[3] = r['news'] or o[3]
+
+def forget(h, now):
+    """A day of everything, a week of what mattered."""
+    many = {}
+    for k in h: w = k.split('|')[1].lower(); many[w] = many.get(w, 0) + 1
+    keep = lambda k, o: now - o[0] < WEEK and (now - o[2] < 26 * 3600 or o[1][-1][1] >= 1000 or many[k.split('|')[1].lower()] > 2 or engine.topic_of(k.split('|')[1], [x[2] for x in o[3]]))
+    return {k: o for k, o in h.items() if now - o[2] < 26 * 3600 or keep(k, o)}
 
 def title(k, g, C):
     cs = list(dict.fromkeys(a['c'] for a in g)); lab = engine.TOPICS[k]['label']
@@ -65,7 +83,9 @@ def main(out):
     now = int(time.time()); os.makedirs(out, exist_ok=True); sp = os.path.join(out, 'state.json')
     try: st = json.load(open(sp, encoding='utf-8'))
     except Exception: st = dict(first=now, rows=[], seen={}, days={})
-    for k, d in (('read', {}), ('hot', {}), ('log', [])): st.setdefault(k, d)
+    for k, d in (('read', {}), ('hot', {}), ('log', []), ('h', {})): st.setdefault(k, d)
+    if not st['h']:                                          # first time: start from what is already known
+        for r in st['rows']: remember(st['h'], dict(r, news=[x if len(x) > 2 else [*x, ''] for x in r['news']]), r['t'])
     if st.get('plan') != PASS: st['plan'] = st['cap'] = PASS
     C = json.load(open(os.path.join(HERE, '..', 'site', 'data', 'replay.json'), encoding='utf-8'))['c']
     usual = json.load(open(os.path.join(HERE, 'usual.json')))
@@ -82,6 +102,7 @@ def main(out):
             ok += 1; st['read'][geo] = now; time.sleep(.25)
             st['hot'][geo] = [[r['w'], r['t'], r['v'], *(r['news'][0] if r['news'] else ['', '', '']), engine.topic_of(r['w'], [x[2] for x in r['news'] if x[2]]) or ''] for r in sorted(items, key=lambda r: -r['t'])[:10]]
             for r in items:
+                remember(st['h'], r, now)
                 h = hashlib.md5(f"{geo}|{r['w']}|{r['t'] // 86400}".encode()).hexdigest()[:10]
                 if h not in st['seen']:
                     st['seen'][h] = r['t']; d = str(r['t'] // 86400); st['days'][d] = st['days'].get(d, 0) + 1
@@ -94,6 +115,7 @@ def main(out):
     st['log'] = (st['log'] + [[now, len(plan), ok, bad.get('limit', ''), int(time.time()) - now, st['cap']]])[-300:]
     if plan and not ok: json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print('No country could be read:', dict(list(bad.items())[:3])); sys.exit(3)
     st['rows'] = [r for r in st['rows'] if now - r['t'] < KEEP]
+    st['h'] = forget(st['h'], now)
     st['seen'] = {h: t for h, t in st['seen'].items() if now - t < 4 * 86400}
     st['days'] = {d: n for d, n in st['days'].items() if now // 86400 - int(d) < 14}
     S = publish(st, out, C, usual, now)
