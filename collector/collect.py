@@ -85,7 +85,7 @@ def main(out):
     now = int(time.time()); os.makedirs(out, exist_ok=True); sp = os.path.join(out, 'state.json')
     try: st = json.load(open(sp, encoding='utf-8'))
     except Exception: st = dict(first=now, rows=[], seen={}, days={})
-    for k, d in (('read', {}), ('hot', {}), ('log', []), ('h', {})): st.setdefault(k, d)
+    for k, d in (('read', {}), ('hot', {}), ('log', []), ('h', {}), ('h0', now)): st.setdefault(k, d)
     if not st['h']:                                          # first time: start from what is already known
         for r in st['rows']: remember(st['h'], dict(r, news=[x if len(x) > 2 else [*x, ''] for x in r['news']]), r['t'])
     if st.get('plan') != PASS: st['plan'] = st['cap'] = PASS

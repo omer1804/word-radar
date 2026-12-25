@@ -17,6 +17,16 @@ def sort_out(w, news):
     n = [bool(URL_SPORT.search(x[1].lower()) or SPORT.search(engine.plain(x[2])) or URL_SHOW.search(x[1].lower()) or SHOW.search(engine.plain(x[2]))) for x in news if len(x) > 2]
     return '', 'fun' if SPORT.search(p) or SHOW.search(p) or sum(n) * 2 >= len(n) else 'world'
 
+STOP = {'es': 'el los las una del tras por que con para su en al más se', 'pt': 'não uma dos das após em com para que ao mais são da do na no', 'fr': 'le les des une dans après pour sur du est au aux qui à en et', 'en': 'the of to in and for on after with as is at from by over'}
+STOP = {k: set(v.split()) for k, v in STOP.items()}
+
+def tongue(x):
+    """A rough guess at the language of a headline, so that people see one they can read when there is one."""
+    if re.search('[א-ת]{2}', x): return 'he'
+    if re.search('[ء-ي]{2}', x): return 'ar'
+    w = re.findall(r"[^\W\d_]+", x.lower()); n = {k: sum(i in v for i in w) for k, v in STOP.items()}; b = max(n, key=n.get)
+    return b if n[b] > 1 and sorted(n.values())[-2] < n[b] else ''
+
 norm = lambda w: ''.join(re.findall(r'[^\W_]+', engine.plain(w)))
 
 class Sets:
@@ -87,7 +97,9 @@ def stories(h, usual, now):
         news, seen = [], set()
         for e in sorted(g, key=lambda e: (e['w'] != top['w'], -e['s'][-1][1])):
             for x in e['news']:
-                if x[1] not in seen and x[2] and len(news) < 5: seen.add(x[1]); news.append(x)
+                if x[1] in seen or not x[2]: continue
+                seen.add(x[1]); l = tongue(x[2])
+                if len(news) < 3 or (l and l not in {y[3] for y in news} and len(news) < 8): news.append([*x[:3], l])
         n = usual.get(f['k'], {}).get(rows[0]['c']) if f['k'] else None
         out.append(dict(id=hashlib.md5(f"{f['c']}|{f['n']}|{f['t'] // 86400}".encode()).hexdigest()[:8], w=top['w'], k=f['k'], cat=f['cat'], name=engine.service(top['w']) if f['k'] == 'down' and engine.service(top['w']).isascii() else '',
             rare=n is not None and n <= 2, rows=rows, also=[x for x in dict.fromkeys(e['w'] for e in sorted(g, key=lambda e: -e['s'][-1][1])) if norm(x) != norm(top['w'])][:6], news=news))
@@ -133,7 +145,7 @@ def pulse(h, keep, now):
 
 def pack(s, q):
     """One story as the page reads it, short names to keep the file small."""
-    d = dict(i=s['id'], w=s['w'], c=s['cat'], v=q['v'], p=q['h2'], d=q['d'], l=q['lv'], y=q['why'], m=q['move'], b=q['born'], u=q['last'], n=s['news'][:4], s=q['line'],
+    d = dict(i=s['id'], w=s['w'], c=s['cat'], v=q['v'], p=q['h2'], d=q['d'], l=q['lv'], y=q['why'], m=q['move'], b=q['born'], u=q['last'], n=s['news'], s=q['line'],
         r=[[r['c'], r['t'], r['s'][-1][1], r['w'] if r['w'] != s['w'] else 0] for r in s['rows'][:40]])
     if s['k']: d['k'] = s['k']
     if s['name']: d['x'] = s['name']
@@ -160,5 +172,5 @@ def boards(st, usual, now):
     top = {}
     for s in main:
         for r in s['rows']: top[r['c']] = max(top.get(r['c'], 0), s['q']['lv'] * 10 + (s['q']['move'] in ('new', 'up')))
-    head = dict(end=end, start=st['first'], total=sum(st['days'].values()), day=sum(now - o[0] < 24 * H for o in st['h'].values()), hour=sum(now - o[1][0][0] < H for o in st['h'].values()), countries=sum(now - t < H for t in st['read'].values()), pulse=[[int(k) * 1800, *v] for k, v in sorted(st['pulse'].items(), key=lambda x: int(x[0]))], cats=CATS, record=record(S, now), lands=top)
+    head = dict(end=end, start=st['first'], full=st['h0'], total=sum(st['days'].values()), day=sum(now - o[0] < 24 * H for o in st['h'].values()), hour=sum(now - o[1][0][0] < H for o in st['h'].values()), countries=sum(now - t < H for t in st['read'].values()), pulse=[[int(k) * 1800, *v] for k, v in sorted(st['pulse'].items(), key=lambda x: int(x[0]))], cats=CATS, record=record(S, now), lands=top)
     return dict(head, s=[pack(s, s['q']) for s in sorted(pick.values(), key=order)]), dict(end=end, s=[pack(s, s['q']) for s in old]), lands
