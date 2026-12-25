@@ -89,7 +89,7 @@ def main(out):
     if not st['h']:                                          # first time: start from what is already known
         for r in st['rows']: remember(st['h'], dict(r, news=[x if len(x) > 2 else [*x, ''] for x in r['news']]), r['t'])
     if st.get('plan') != PASS: st['plan'] = st['cap'] = PASS
-    C = json.load(open(os.path.join(HERE, '..', 'site', 'data', 'replay.json'), encoding='utf-8'))['c']
+    C = json.load(open(os.path.join(HERE, '..', 'site', 'data', 'places.json'), encoding='utf-8'))['c']
     usual = json.load(open(os.path.join(HERE, 'usual.json')))
     ok, bad, plan = 0, {}, turn(C, st, now)
     miss = 0

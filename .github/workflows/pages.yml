@@ -12,7 +12,7 @@ jobs:
       - name: Point the page at this repository's live data
         run: |
           v=${GITHUB_SHA::7}
-          sed -i "s#<html lang=\"en\">#<html lang=\"en\" data-v=\"$v\" data-live=\"https://raw.githubusercontent.com/${{ github.repository }}/live/s/{m}/live.json\">#; s#app.js\"#app.js?v=$v\"#" site/index.html
+          sed -i "s#<html lang=\"en\"#<html lang=\"en\" data-v=\"$v\" data-live=\"https://raw.githubusercontent.com/${{ github.repository }}/live/s/{m}/\"#; s#app.js\"#app.js?v=$v\"#" site/index.html
           grep -c "data-live" site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

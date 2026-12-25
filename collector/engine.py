@@ -9,7 +9,7 @@ CFG = json.load(open(os.path.join(HERE, 'topics.json'), encoding='utf-8'))
 EXCLUDE = re.compile(strip(CFG['exclude']))
 rx = lambda t, k: re.compile(strip(t[k])) if t.get(k) else None
 TOPICS = {t['id']: dict(t, rx=rx(t, 're'), no=rx(t, 'not'), hrx=rx(t, 'head'), srx=rx(t, 'strong')) for t in CFG['topics']}
-WHERE = {c: v[1:3] for c, v in json.load(open(os.path.join(HERE, '..', 'site', 'data', 'replay.json'), encoding='utf-8'))['c'].items()}
+WHERE = {c: v[1:3] for c, v in json.load(open(os.path.join(HERE, '..', 'site', 'data', 'places.json'), encoding='utf-8'))['c'].items()}
 SPORT = re.compile(r'coach|premier league|\bfc\b|\bcup\b|\bnba\b|\bnfl\b|\bmlb\b|\bnhl\b|football|soccer|cricket|\bwicket|midfielder|striker|entrenador|futbol|futebol|fussball|calcio|box office|episode|season \d|כדורגל|כדורסל|מאמן')
 H = 3600
 

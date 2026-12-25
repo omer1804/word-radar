@@ -12,12 +12,13 @@ DULL = re.compile(r"weather|forecast|\bclima\b|\btiempo (hoy|manana)|el tiempo|p
 def sort_out(w, news):
     """Where a search belongs: one of the six subjects, 'world' for other news, 'fun' for sport and shows, '' for routine such as the weather."""
     heads = [n[2] for n in news if len(n) > 2 and n[2]]; p = engine.plain(w); k = engine.topic_of(w, heads)
-    if k: return k, engine.TOPICS[k]['cat']
+    if k and not (DULL.search(p) and engine.topic_of(w) is None): return k, engine.TOPICS[k]['cat']      # 'christmas' stays routine even on the day of a storm
     if DULL.search(p) or not heads: return '', ''
     n = [bool(URL_SPORT.search(x[1].lower()) or SPORT.search(engine.plain(x[2])) or URL_SHOW.search(x[1].lower()) or SHOW.search(engine.plain(x[2]))) for x in news if len(x) > 2]
     return '', 'fun' if SPORT.search(p) or SHOW.search(p) or sum(n) * 2 >= len(n) else 'world'
 
-STOP = {'es': 'el los las una del tras por que con para su en al más se', 'pt': 'não uma dos das após em com para que ao mais são da do na no', 'fr': 'le les des une dans après pour sur du est au aux qui à en et', 'en': 'the of to in and for on after with as is at from by over'}
+STOP = {'es': 'el los las una del tras por que con para su al más se un es lo como la de en y', 'pt': 'não uma dos das após em com para que ao mais são da do na no um o os as é e de por sob', 'fr': 'le les des une dans après pour sur du est au aux qui à en et la un se de pas plus son sa', 'en': 'the of to in and for on after with as is at from by over his her how why what says are be it s',
+ 'de': 'der die das und mit für auf im ist den von zu ein eine nach bei wird nicht es', 'it': 'il lo gli della dei che per con una nel non di del la è da sul dopo alla i', 'nl': 'de het een van met voor op en is niet dat na bij uit', 'ro': 'și în la de pe cu din care un o au pentru', 'pl': 'w na z do się nie i po za o jest', 'x': 'och att som är på og til av med ikke ve bir için ile yang dan di'}
 STOP = {k: set(v.split()) for k, v in STOP.items()}
 
 def tongue(x):
@@ -25,9 +26,28 @@ def tongue(x):
     if re.search('[א-ת]{2}', x): return 'he'
     if re.search('[ء-ي]{2}', x): return 'ar'
     w = re.findall(r"[^\W\d_]+", x.lower()); n = {k: sum(i in v for i in w) for k, v in STOP.items()}; b = max(n, key=n.get)
-    return b if n[b] > 1 and sorted(n.values())[-2] < n[b] else ''
+    if re.search('[ãõ]', x.lower()): b, n['pt'] = 'pt', 99
+    if re.search('[ñ¿¡]', x.lower()): b, n['es'] = 'es', 99
+    return b if b in ('es', 'pt', 'fr', 'en') and n[b] and sorted(n.values())[-2] < n[b] else ''
 
 norm = lambda w: ''.join(re.findall(r'[^\W_]+', engine.plain(w)))
+
+CYR = {**dict(zip('абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґў', 'a b v g d e e zh z i i k l m n o p r s t u f h ts ch sh sch a y  e u a i i e g u'.replace('  ', ' _ ').split())), 'ь': ''}
+COMMON = set('missi misil raket rakiet drone drony attac attaq ataqu ataka strik kille death dead morts muert morte killi injur wound heavy sever winte storm tempe torme flood inund alert warni avviz aviso power outag black apago corte light fire incen explo blast bomb sirac terre sismo tembl quake earth magni cutre zemle selec seism erdbe tremo epice richt today hoy ahora latest news video photo watch after before about their there where which could would their people offic polic gover presi minis natio russi rossi ruske ruska ruski ruso rusia russe ukrai ukrain milit armee force thous perso perso perso famil fathe child women first secon since durin entre sobre desde hasta contr depoi sobre todos otros nuevo nueva nieuw nouve cette avoir jusqu perio repor says said confi sourc stat state count citta ciuda cidad ville chris navid natal weihn noche decem dicie dezem tempo clima weath seaso years anno weeks month hours horas ore ltime'.split())
+
+def gist(news):
+    """The names in the headlines, cut short and written in Latin letters, so that Finland, Finlandia and Финляндия meet."""
+    out = set()
+    for n in news:
+        x = ''.join(CYR.get(c, c) for c in (n[2] or '').lower())
+        out |= {w[:5] for w in re.findall(r'[^\W\d_]{4,}', engine.plain(x))}
+    return out - COMMON
+
+def one(k, a, b):
+    """One event? The rules of the topic, and when both searches lead to reports, the reports must name the same thing."""
+    if not engine.same(k, a, b): return False
+    if engine.TOPICS[k].get('link') != 'near' or not a['g'] or not b['g'] or engine.subject(k, a['w']) & engine.subject(k, b['w']): return True
+    return len(a['g'] & b['g']) >= (2 if a['l'] == b['l'] else 1)
 
 class Sets:
     def __init__(s, n): s.p = list(range(n)); s.words = [None] * n
@@ -63,13 +83,13 @@ def stories(h, usual, now):
     E = []
     for key, o in h.items():
         c, w = key.split('|')[:2]; k, cat = sort_out(w, o[3])
-        if cat: E.append(dict(c=c, w=w, t=o[0], s=o[1], end=o[2], news=o[3], k=k, cat=cat, n=norm(w)))
+        if cat: E.append(dict(c=c, w=w, t=o[0], s=o[1], end=o[2], news=o[3], k=k, cat=cat, n=norm(w), g=gist(o[3]) if k else set(), l=tongue(' '.join(n[2] for n in o[3]))))
     E.sort(key=lambda e: e['t']); S = Sets(len(E)); S.words = [{e['n']} for e in E]
     last = {}
     for i, e in enumerate(E):                                             # the same word, wherever it is typed
         j = last.get((e['n'], e['k']))
         near = e['k'] and engine.TOPICS[e['k']].get('link') == 'near'
-        if j is not None and e['t'] - E[j]['t'] < (6 if near else 48) * H and (not near or engine.same(e['k'], E[j], e)): S.join(j, i)
+        if j is not None and e['t'] - E[j]['t'] < (6 if near else 48) * H and (not near or one(e['k'], E[j], e)): S.join(j, i)
         last[e['n'], e['k']] = i
     urls = {}
     for i, e in enumerate(E):                                             # other words that lead to the same report
@@ -84,8 +104,12 @@ def stories(h, usual, now):
         if engine.TOPICS[k].get('solo'): continue
         for a, i in enumerate(I):
             for j in I[a + 1:]:
-                if E[j]['t'] - E[i]['t'] > (3 if engine.TOPICS[k].get('link') == 'near' else 6) * H: break
-                if (k == 'down' and engine.service(E[i]['w']) == engine.service(E[j]['w'])) or (k != 'down' and engine.same(k, E[i], E[j])): S.join(i, j)
+                gap = E[j]['t'] - E[i]['t']; near = engine.TOPICS[k].get('link') == 'near'
+                if gap > (24 if near else 6) * H: break
+                if near and gap > 3 * H:                                         # a story that goes on for hours: only if the reports clearly agree
+                    if len(E[i]['g'] & E[j]['g']) >= (3 if k == 'storm' else 2) and k != 'quake': S.join(i, j)
+                    continue
+                if (k == 'down' and engine.service(E[i]['w']) == engine.service(E[j]['w'])) or (k != 'down' and one(k, E[i], E[j])): S.join(i, j)
     G = {}
     for i, e in enumerate(E): G.setdefault(S.find(i), []).append(e)
     out = []
