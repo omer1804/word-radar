@@ -2,7 +2,7 @@
 Python standard library only. Usage: python collector/collect.py OUT_DIR   (OUT_DIR keeps state.json between runs)"""
 import email.utils, hashlib, json, os, re, sys, time, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
-import engine
+import engine, market
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEED = os.environ.get('TRENDS_URL', 'https://trends.google.com/trending/rss?geo={}')
 KEEP = 14 * 86400
@@ -77,6 +77,8 @@ def publish(st, out, C, usual, now):
         S.append(dict(id=f"{k}-{g[0]['c']}-{g[0]['t']}".lower(), k=k, name=(lambda n: n if n.isascii() else '')(engine.service(g[0]['w'])) if k == 'down' else '', type=engine.TOPICS[k]['type'], title=title(k, g, C), rows=[[a['c'], a['t'], a['v'], a['n'], None, a['w']] for a in g], note='', verdict='news' if news else 'open', src=news, why='', grow=[]))
     live = dict(mode='live', start=max(st['first'] - 86400, now - KEEP), end=max(st['read'].values()), newest=max(st['seen'].values(), default=now), every=5, total=sum(st['days'].values()), countries=sum(now - t < 3600 for t in st['read'].values()), signals=S)
     for n, d in (('live.json', live), ('now.json', dict(end=max(st['read'].values()), c=st['hot'], r=st['read'])), ('state.json', st)): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    today, week, lands = market.boards(st, usual, now); os.makedirs(os.path.join(out, 'c'), exist_ok=True)
+    for n, d in (('board.json', today), ('week.json', week), ('state.json', st), *((f'c/{c}.json', x) for c, x in lands.items())): json.dump(d, open(os.path.join(out, n), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     return S
 
 def main(out):

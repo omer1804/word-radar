@@ -7,8 +7,8 @@ mkdir -p out; { git fetch -q origin live && git show FETCH_HEAD:state.json > out
 python3 collector/collect.py out; CODE=$?
 [ $CODE -eq 3 ] && WAIT=1200                                   # Google said "too many": stay away for a while
 if [ $CODE -eq 0 ]; then (
-  cd out && for i in 0 1 2 3 4 5 6 7 8 9; do mkdir -p s/$i && cp live.json now.json s/$i/; done
-  git init -q -b live && git add live.json now.json state.json s
+  cd out && for i in 0 1 2 3 4 5 6 7 8 9; do mkdir -p s/$i && cp -r live.json now.json board.json week.json c s/$i/; done
+  git init -q -b live && git add state.json s
   git -c user.name=collector -c user.email=collector@users.noreply.github.com commit -qm "Update"
   git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$R.git" live
 ); fi
