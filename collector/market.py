@@ -136,12 +136,13 @@ def quote(s, now):
     for t in steps:
         v = V(t)
         if v != prev: line.append([t, v]); prev = v
-    v, h2, day = V(now), V(now - 2 * H), V(now - 24 * H); lv, why = level(s, now)
+    v, h2, day = V(now), V(now - 2 * H) or V(line[0][0] + 900), V(now - 24 * H);         # a word first seen an hour ago is compared with its first quarter of an hour
+    lv, why = level(s, now)
     t0 = min(r['t'] for r in s['rows']); move = 'new' if now - t0 < 1.5 * H else 'up' if v > h2 > 0 else 'cool' if now - line[-1][0] > 8 * H else 'flat'
     return dict(v=v, h2=h2, d=day, line=line[-60:], lv=lv, why=why, move=move, born=t0, last=line[-1][0], live=sum(now - r['end'] < 40 * 60 for r in s['rows']))
 
 def heat(q, now):
-    return (math.log2(q['v'] / q['h2']) * 1.2 if q['h2'] else 0) + q['lv'] * 1.1 + math.log10(q['v'] + 1) * .5 - min(now - q['last'], now - q['born']) / H * .2 - (now - q['born']) / H * .12 + (1.5 if q['move'] == 'new' else 0)
+    return (min(2.5, math.log2(q['v'] / q['h2'])) if q['h2'] and q['move'] != 'new' else 0) + q['lv'] * 1.1 + math.log10(q['v'] + 1) * .5 - min(now - q['last'], now - q['born']) / H * .2 - (now - q['born']) / H * .12 + (1.5 if q['move'] == 'new' else 0)
 
 def record(S, now):
     """How the bars did: of the stories that had this many one hour after they appeared, how many went on to triple or to reach two more countries in the next hours."""
